@@ -1,30 +1,20 @@
-const {constants} = require("../constants");
-const errorHandler= (err,req,res, next) => {
-    const statusCode = res.statusCode ? res.statusCode : 500;
-    switch (statusCode) {
-        case constants.VALEDATION_ERROR:
-            res.json({title:"Valedation Failed", message: err.message, stackTrace: err.stack});
-            break;
-    
-        case constants.NOT_FOUND:
-            res.json({title:"Not Found", message: err.message, stackTrace: err.stack});
-        
-        case constants.FORBIDDEN:
-            res.json({title:"Forbidden", message: err.message, stackTrace: err.stack});
+const { constants } = require("../constants");
 
-        case constants.UNAURTHORIZED:
-            res.json({title:"Unauthorized", message: err.message, stackTrace: err.stack});
+const TITLES = {
+    [constants.VALEDATION_ERROR]: "Validation Failed",
+    [constants.UNAUTHORIZED]: "Unauthorized",
+    [constants.FORBIDDEN]: "Forbidden",
+    [constants.NOT_FOUND]: "Not Found",
+    [constants.SERVER_ERROR]: "Server Error",
+};
 
-        case constants.SERVER_ERROR:
-            res.json({title:"Server Error", message: err.message, stackTrace: err.stack});
-
-            
-        default:
-            console.log("No Error, All good!");
-            break;
-    }
-    res.json({title:"Not Found", message: err.message, stackTrace: err.stack});
-    res.json({title:"Validation Failed", message: err.message, stackTrace: err.stack});
+// One response per error. Controllers set res.status(...) before throwing; an unset status (200) means a bug, so 500.
+const errorHandler = (err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const status = res.statusCode >= 400 ? res.statusCode : constants.SERVER_ERROR;
+    const body = { title: TITLES[status] || "Error", message: err.message };
+    if (process.env.NODE_ENV !== "production") body.stackTrace = err.stack; // never leak stacks in production
+    res.status(status).json(body);
 };
 
 module.exports = errorHandler;
