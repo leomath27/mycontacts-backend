@@ -1,12 +1,26 @@
 const asyncHandler = require("express-async-handler");
 const Contact = require("../models/contactModel");
+const { buildContactQuery } = require("../utils/contactQuery");
+
+const EDITABLE_FIELDS = ["name", "email", "phone"];
 
 //@desc Get all contacts
 //@route GET /api/contacts
 //@access private
 const getContacts = asyncHandler(async (req, res) => {
     
-    const contacts = await Contact.find({user_id: req.user.id});
+    // Optional ?q= (search name/email/phone), ?sort=name|-createdAt, ?page=, ?limit= (max 100).
+    // The body stays a plain array (backwards compatible); paging info goes in headers.
+    const { filter, sort, skip, limit, page } = buildContactQuery(req.query, req.user.id);
+    const [contacts, total] = await Promise.all([
+        Contact.find(filter).sort(sort).skip(skip).limit(limit),
+        Contact.countDocuments(filter),
+    ]);
+    res.set({
+        "X-Total-Count": String(total),
+        "X-Page": String(page),
+        "X-Total-Pages": String(Math.max(1, Math.ceil(total / limit))),
+    });
     res.status(200).json(contacts);
 });
 
@@ -14,7 +28,6 @@ const getContacts = asyncHandler(async (req, res) => {
 //@route POST /api/contacts
 //@access private
 const createContact = asyncHandler(async (req, res) => {
-    console.log("The request body is:", req.body);
     const{name, email, phone} = req.body;
     if(!name||!phone||!email)   {
         res.status(400);
@@ -39,6 +52,10 @@ const getContact = asyncHandler(async (req, res) => {
         res.status(404);
         throw new Error("contact not Found");
     }
+    if(contact.user_id.toString() !== req.user.id){
+        res.status(403);
+        throw new Error("User doesnt have the permision to do this!");
+    }
     res.status(200).json(contact);
 });
 
@@ -58,11 +75,9 @@ const updateContact = asyncHandler(async (req, res) => {
     }
 
 
-    const updatedContact =  await Contact. findByIdAndUpdate(
-    req.params.id,
-    req.body,
-    { new: true }
-    );
+    // whitelist: passing req.body straight through let a client overwrite user_id and hand the contact to someone else
+    const changes = Object.fromEntries(EDITABLE_FIELDS.filter((f) => req.body[f] !== undefined).map((f) => [f, req.body[f]]));
+    const updatedContact = await Contact.findByIdAndUpdate(req.params.id, changes, { new: true, runValidators: true });
     res.status(200).json(updatedContact);
 });
 

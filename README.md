@@ -17,3 +17,11 @@ JWT Authentication: Routes are protected with JSON Web Tokens for secure access 
 - **GET** `/api/contacts`: Get all contacts (Protected)
 - **POST** `/api/contacts`: Create a contact (Protected)
 
+
+## Search, pagination and tests
+
+`GET /api/contacts` supports `?q=` (case-insensitive search over name, email, phone), `?sort=name|-name|email|-email|createdAt|-createdAt`, `?page=` and `?limit=` (max 100). Totals are returned in `X-Total-Count`, `X-Page` and `X-Total-Pages` headers.
+
+Security fixes: contacts are now readable only by their owner (403 otherwise), updates are limited to name/email/phone, a missing token returns 401 instead of hanging, errors return a single response and hide stack traces in production.
+
+Run the tests with `npm test` (Jest + Supertest, model mocked, no database needed).

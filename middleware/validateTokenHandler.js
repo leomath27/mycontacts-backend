@@ -1,27 +1,21 @@
-const asyncHandler = require ("express-async-handler");
 const jwt = require("jsonwebtoken");
 
-const validateToken = asyncHandler(async(req,res, next) => {
-    let token;
-    let authHeader = req.headers.Authorization || req.headers.authorization;
-    if(authHeader && authHeader.startsWith("Bearer")){
-        token = authHeader.split(" ")[1];
-        jwt.verify(token, process.env.ACCESS_TOKEN_SECRET, (err, decoded)=>{
-            if(err){
-                res.status(401);
-                throw new Error ("User is not authorized");
-            }
-            req.user = decoded.user;
-            next();
-
-           
-        });
-        if (!token){
-            res.status(401);
-            throw new Error("User is not authorized or token is missing");
-        }
+// Always answers: a missing, malformed or invalid token is a 401 (previously a request without an
+// Authorization header never got a response and hung until the client timed out).
+const validateToken = (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        res.status(401);
+        return next(new Error("User is not authorized or token is missing"));
     }
-});
-
+    try {
+        const decoded = jwt.verify(authHeader.split(" ")[1], process.env.ACCESS_TOKEN_SECRET);
+        req.user = decoded.user;
+        return next();
+    } catch (err) {
+        res.status(401);
+        return next(new Error("User is not authorized"));
+    }
+};
 
 module.exports = validateToken;
